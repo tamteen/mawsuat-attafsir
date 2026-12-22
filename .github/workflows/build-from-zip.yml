@@ -1,0 +1,53 @@
+name: Build APK from ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Extract project
+        run: |
+          zip=mawsuat_attafsir_v2.zip
+          [ -f "$zip" ] || zip=$(ls *.zip | head -n 1)
+          echo "Using $zip"
+          unzip -q "$zip" -d "$RUNNER_TEMP/src"
+          spec=$(find "$RUNNER_TEMP/src" -name pubspec.yaml -not -path '*/__MACOSX/*' | head -n 1)
+          test -n "$spec"
+          echo "APP_DIR=$(dirname "$spec")" >> "$GITHUB_ENV"
+
+      - name: Prepare Android files
+        run: |
+          cd "$APP_DIR"
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.mawsuat --project-name mawsuat_attafsir .
+            sed -i 's/android:label="[^"]*"/android:label="موسوعة التفسير"/' android/app/src/main/AndroidManifest.xml
+          fi
+
+      - name: Build APK
+        run: |
+          cd "$APP_DIR"
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/mawsuat-attafsir.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mawsuat-attafsir-apk
+          path: mawsuat-attafsir.apk
+          if-no-files-found: error
