@@ -1,6 +1,8 @@
-name: Build APK from ZIP
+name: Build Android APK
 
 on:
+  push:
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -10,44 +12,57 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Unpack project.zip
+        shell: bash
+        run: |
+          unzip -q project.zip -d unpacked
+          APP_DIR=$(dirname "$(find unpacked -name pubspec.yaml | head -n 1)")
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Extract project
+      - name: Generate Android platform files when absent
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
         run: |
-          zip=mawsuat_attafsir_v2.zip
-          [ -f "$zip" ] || zip=$(ls *.zip | head -n 1)
-          echo "Using $zip"
-          unzip -q "$zip" -d "$RUNNER_TEMP/src"
-          spec=$(find "$RUNNER_TEMP/src" -name pubspec.yaml -not -path '*/__MACOSX/*' | head -n 1)
-          test -n "$spec"
-          echo "APP_DIR=$(dirname "$spec")" >> "$GITHUB_ENV"
-
-      - name: Prepare Android files
-        run: |
-          cd "$APP_DIR"
           if [ ! -d android ]; then
-            flutter create --platforms=android --org com.mawsuat --project-name mawsuat_attafsir .
+            flutter create --platforms=android --org com.mawsuat .
             sed -i 's/android:label="[^"]*"/android:label="موسوعة التفسير"/' android/app/src/main/AndroidManifest.xml
           fi
 
-      - name: Build APK
-        run: |
-          cd "$APP_DIR"
-          flutter pub get
-          flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/mawsuat-attafsir.apk"
+      - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter pub get
 
-      - uses: actions/upload-artifact@v4
+      - name: Analyze
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter test
+
+      - name: Build release APK
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: mawsuat-attafsir-apk
-          path: mawsuat-attafsir.apk
+          name: mawsuat-attafsir-release-apk
+          path: ${{ env.APP_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
