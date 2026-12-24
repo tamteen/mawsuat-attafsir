@@ -42,6 +42,9 @@ jobs:
             flutter create --platforms=android --org com.mawsuat .
             sed -i 's/android:label="[^"]*"/android:label="موسوعة التفسير"/' android/app/src/main/AndroidManifest.xml
           fi
+          if [ -d android_res ]; then
+            cp -r android_res/. android/app/src/main/res/
+          fi
 
       - name: Install dependencies
         working-directory: ${{ env.APP_DIR }}
